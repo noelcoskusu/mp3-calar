@@ -91,7 +91,7 @@
         </div>
       </section>
       <section class="panel">
-        <div class="library-head"><div><p class="eyebrow">Kitaplığın</p><h2>Çalma listesi</h2></div><span id="library-count">0 şarkı</span></div>
+        <div class="library-head"><div><p class="eyebrow">Kitaplığın</p><h2>Çalma listesi</h2></div><span id="library-count">Yükleniyor...</span></div>
         <div class="toolbar"><label class="search-box"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Şarkı ara..." aria-label="Şarkı ara"></label><button id="refresh" type="button">Yenile</button></div>
         <ol id="playlist"></ol>
         <p id="status" role="status"></p>
@@ -118,12 +118,13 @@
     let current = -1;
     let currentUrl = '';
     let database = null;
+    let libraryReady = false;
 
     function setNavigationState() {
       const disabled = tracks.length < 2;
       previous.disabled = disabled;
       next.disabled = disabled;
-      libraryCount.textContent = tracks.length + ' şarkı';
+      libraryCount.textContent = libraryReady ? tracks.length + ' şarkı' : 'Yükleniyor...';
     }
 
     function openDatabase() {
@@ -143,7 +144,8 @@
             db.createObjectStore('remoteSongs', { keyPath: 'name' });
           }
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => { request.result.onversionchange = () => request.result.close(); resolve(request.result); };
+        request.onblocked = () => reject(new Error('Veritabanı başka bir sekmede açık; GitHub listesiyle devam ediliyor.'));
         request.onerror = () => reject(request.error || new Error('Veritabanı açılamadı.'));
       });
     }
@@ -167,6 +169,7 @@
     }
 
     function cacheRemoteSong(track) {
+      if (!database) return Promise.resolve();
       return new Promise((resolve, reject) => {
         const transaction = database.transaction('remoteSongs', 'readwrite');
         transaction.objectStore('remoteSongs').put({
@@ -356,6 +359,8 @@
         status.textContent = errors.join(' ');
       }
 
+      libraryReady = true;
+      setNavigationState();
       if (!tracks.length && !errors.length) status.textContent = 'Henüz MP3 bulunamadı.';
     }
 
