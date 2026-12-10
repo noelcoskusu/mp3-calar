@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=YouTube MP3 Dönüştürücü
+Exec=/usr/bin/env PYTHONPATH=/home/halil/.local/share/youtube-mp3/lib-2026.12.06 /usr/bin/python3 /home/halil/.local/share/youtube-mp3/youtube_mp3.py
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;
