@@ -33,6 +33,7 @@
     [aria-current="true"] { border-color: #fff; color: #fff; }
     #status { color: #ccc; margin-bottom: 0; }
     #status:empty { display: none; }
+    @media (max-width: 480px) { .contrast-showcase { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -43,7 +44,7 @@
       <div class="contrast-card white-black"><strong>Siyah yazı</strong><span>Beyaz zemin</span></div>
     </section>
     <div class="cover" aria-hidden="true"><div class="record"></div></div>
-    <p id="track-name" aria-live="polite">Çalmak için MP3 ekle</p>
+    <p id="track-name" aria-live="polite">Çalma listesi yükleniyor...</p>
     <audio controls preload="metadata" aria-label="Oynatma, ilerleme ve ses denetimleri"></audio>
     <div class="controls">
       <button id="add" type="button">MP3 ekle</button>
@@ -57,58 +58,96 @@
   </main>
   <script>
     const audio = document.querySelector('audio');
-    const files = document.querySelector('#files');
+    const fileInput = document.querySelector('#files');
     const trackName = document.querySelector('#track-name');
     const playlist = document.querySelector('#playlist');
     const previous = document.querySelector('#previous');
     const next = document.querySelector('#next');
     const status = document.querySelector('#status');
+
+    const OWNER = 'noelcoskusu';
+    const REPOSITORY = 'mp3-calar';
+    const BRANCH = 'main';
     const tracks = [];
-    const sharedTracks = [
-      {
-        name: 'Kavinsky - Nightcall [slowed+reverb] (there something inside you, its hard to explain).mp3',
-        url: 'Kavinsky%20-%20Nightcall%20%5Bslowed%2Breverb%5D%20(there%20something%20inside%20you%2C%20its%20hard%20to%20explain).mp3'
-      },
-      {
-        name: 'Dolu Kadehi Ters Tut - Madem (Official Audio) [Y3RXd7EasIU].mp3',
-        url: 'Dolu%20Kadehi%20Ters%20Tut%20-%20Madem%20(Official%20Audio)%20%5BY3RXd7EasIU%5D.mp3'
-      },
-      {
-        name: 'dread velvet - i am void [TtIdU70p8C0].mp3',
-        url: 'dread%20velvet%20-%20i%20am%20void%20%5BTtIdU70p8C0%5D.mp3'
-      }
-    ];
     let current = -1;
-    let currentUrl;
+    let currentUrl = '';
+    let database = null;
+
+    function setNavigationState() {
+      const disabled = tracks.length < 2;
+      previous.disabled = disabled;
+      next.disabled = disabled;
+    }
+
+    function openDatabase() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) {
+          reject(new Error('IndexedDB desteklenmiyor.'));
+          return;
+        }
+
+        const request = indexedDB.open('CepStudyosu', 1);
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (!db.objectStoreNames.contains('songs')) {
+            db.createObjectStore('songs', { keyPath: 'name' });
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Veritabanı açılamadı.'));
+      });
+    }
+
+    function getSavedSongs() {
+      return new Promise((resolve, reject) => {
+        const request = database.transaction('songs', 'readonly').objectStore('songs').getAll();
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error || new Error('Yerel şarkılar okunamadı.'));
+      });
+    }
+
+    function saveSong(file) {
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction('songs', 'readwrite');
+        transaction.objectStore('songs').put({ name: file.name, file });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error('Dosya kaydedilemedi.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Dosya kaydı iptal edildi.'));
+      });
+    }
 
     function addTrack(track) {
-      const index = tracks.length;
+      const name = track.name || track.file?.name;
+      if (!name || tracks.some(item => item.name === name)) return false;
+
       const item = document.createElement('li');
       const button = document.createElement('button');
+      const index = tracks.length;
       button.type = 'button';
-      button.textContent = track.name || track.file.name;
+      button.textContent = name;
       button.addEventListener('click', () => selectTrack(index, true));
-      tracks.push({ ...track, button });
       item.append(button);
       playlist.append(item);
+      tracks.push({ ...track, name, button });
+      setNavigationState();
+      return true;
     }
 
     function selectTrack(index, play = false) {
       if (!tracks.length) return;
-      // Listenin başından geriye veya sonundan ileriye gidilirse başa/sona sar.
       index = (index + tracks.length) % tracks.length;
       tracks[current]?.button.removeAttribute('aria-current');
       current = index;
-      const { file, url, name, button } = tracks[index];
-      const oldUrl = currentUrl;
-      currentUrl = url || URL.createObjectURL(file);
-      audio.src = currentUrl;
-      if (oldUrl?.startsWith('blob:')) URL.revokeObjectURL(oldUrl);
 
-      trackName.textContent = name || file.name;
-      button.setAttribute('aria-current', 'true');
-      previous.disabled = tracks.length < 2;
-      next.disabled = tracks.length < 2;
+      const track = tracks[index];
+      const oldUrl = currentUrl;
+      currentUrl = track.url || URL.createObjectURL(track.file);
+      audio.src = currentUrl;
+      if (oldUrl.startsWith('blob:')) URL.revokeObjectURL(oldUrl);
+
+      trackName.textContent = track.name;
+      track.button.setAttribute('aria-current', 'true');
+      setNavigationState();
       status.textContent = '';
 
       if (play) {
@@ -122,31 +161,80 @@
       }
     }
 
-    document.querySelector('#add').addEventListener('click', () => files.click());
-    files.addEventListener('change', () => {
+    async function loadGitHubSongs() {
+      // GitHub API en fazla 100 sonuç döndürür; sonraki sayfalar da alınır.
+      let page = 1;
+      while (true) {
+        const endpoint = `https://api.github.com/repos/${OWNER}/${REPOSITORY}/contents/?ref=${encodeURIComponent(BRANCH)}&per_page=100&page=${page}`;
+        const response = await fetch(endpoint, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!response.ok) throw new Error(`GitHub yanıtı: ${response.status}`);
+        const entries = await response.json();
+        if (!Array.isArray(entries)) throw new Error('GitHub liste biçimi tanınamadı.');
+
+        entries
+          .filter(entry => entry.type === 'file' && /\.mp3$/i.test(entry.name))
+          .forEach(entry => addTrack({ name: entry.name, url: entry.download_url }));
+
+        if (entries.length < 100) break;
+        page++;
+      }
+    }
+
+    document.querySelector('#add').addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', async () => {
+      const selectedFiles = Array.from(fileInput.files);
+      fileInput.value = '';
+      let added = 0;
       let skipped = 0;
-      for (const file of files.files) {
-        if (!/\.mp3$/i.test(file.name)) {
+
+      for (const file of selectedFiles) {
+        if (!/\.mp3$/i.test(file.name) || tracks.some(track => track.name === file.name)) {
           skipped++;
           continue;
         }
-        addTrack({ name: file.name, file });
+        try {
+          if (!database) database = await openDatabase();
+          await saveSong(file);
+          if (addTrack({ name: file.name, file })) added++;
+        } catch (error) {
+          console.error(error);
+          skipped++;
+        }
       }
-      files.value = '';
+
       if (current === -1 && tracks.length) selectTrack(0);
-      previous.disabled = current === -1 || tracks.length < 2;
-      next.disabled = current === -1 || tracks.length < 2;
-      if (skipped) status.textContent = 'Yalnızca .mp3 uzantılı dosyalar eklenebilir.';
+      status.textContent = added
+        ? `${added} MP3 kalıcı olarak kaydedildi${skipped ? `; ${skipped} dosya atlandı.` : '.'}`
+        : (skipped ? 'Uygun MP3 bulunamadı veya dosyalar zaten listede.' : 'Dosya seçilmedi.');
     });
+
     previous.addEventListener('click', () => selectTrack(current - 1, true));
     next.addEventListener('click', () => selectTrack(current + 1, true));
     audio.addEventListener('ended', () => selectTrack(current + 1, true));
-    audio.addEventListener('error', () => {
-      status.textContent = 'Bu dosya oynatılamadı.';
-    });
+    audio.addEventListener('error', () => { status.textContent = 'Bu dosya oynatılamadı.'; });
 
-    sharedTracks.forEach(addTrack);
-    if (tracks.length) selectTrack(0);
+    async function initialize() {
+      const errors = [];
+      status.textContent = 'GitHub ve yerel şarkılar yükleniyor...';
+
+      try { await loadGitHubSongs(); }
+      catch (error) { console.error(error); errors.push('GitHub listesi alınamadı.'); }
+
+      try {
+        database = database || await openDatabase();
+        (await getSavedSongs()).forEach(song => addTrack(song));
+      } catch (error) {
+        console.error(error);
+        errors.push('Yerel şarkılar yüklenemedi.');
+      }
+
+      if (current === -1 && tracks.length) selectTrack(0);
+      if (!tracks.length && !errors.length) errors.push('Henüz MP3 bulunamadı.');
+      status.textContent = errors.length ? errors.join(' ') : `${tracks.length} şarkı yüklendi.`;
+    }
+
+    initialize();
   </script>
 </body>
 </html>
