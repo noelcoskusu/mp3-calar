@@ -28,8 +28,9 @@
     #add { background: #fff; color: #000; border-color: transparent; font-weight: 700; }
     h2 { font-size: 1rem; margin-bottom: 10px; }
     ol { padding-left: 28px; max-height: 240px; overflow-y: auto; margin-bottom: 0; }
-    li { padding: 4px 3px; }
-    li button { text-align: left; width: 100%; overflow-wrap: anywhere; }
+    li { display: flex; gap: 8px; padding: 4px 3px; }
+    li > button:first-child { flex: 1; text-align: left; overflow-wrap: anywhere; }
+    .remove-track { flex: 0 0 auto; }
     [aria-current="true"] { border-color: #fff; color: #fff; }
     #status { color: #ccc; margin-bottom: 0; }
     #status:empty { display: none; }
@@ -122,15 +123,42 @@
 
       const item = document.createElement('li');
       const button = document.createElement('button');
-      const index = tracks.length;
+      const removeButton = document.createElement('button');
+      const entry = { ...track, name, button, item };
       button.type = 'button';
       button.textContent = name;
-      button.addEventListener('click', () => selectTrack(index, true));
-      item.append(button);
+      button.addEventListener('click', () => selectTrack(tracks.indexOf(entry), true));
+      removeButton.type = 'button';
+      removeButton.className = 'remove-track';
+      removeButton.textContent = 'Çıkar';
+      removeButton.setAttribute('aria-label', name + ' şarkısını listeden çıkar');
+      removeButton.addEventListener('click', () => removeTrack(entry));
+      item.append(button, removeButton);
       playlist.append(item);
-      tracks.push({ ...track, name, button });
+      tracks.push(entry);
       setNavigationState();
       return true;
+    }
+
+    function removeTrack(entry) {
+      const index = tracks.indexOf(entry);
+      if (index === -1) return;
+      const wasCurrent = current === index;
+      tracks.splice(index, 1);
+      entry.item.remove();
+      if (!tracks.length) {
+        current = -1;
+        audio.removeAttribute('src');
+        audio.load();
+        trackName.textContent = 'Çalmak için MP3 ekle';
+        currentUrl = '';
+      } else if (wasCurrent) {
+        current = -1;
+        selectTrack(Math.min(index, tracks.length - 1));
+      } else if (current > index) {
+        current--;
+      }
+      setNavigationState();
     }
 
     function selectTrack(index, play = false) {
