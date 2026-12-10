@@ -69,7 +69,7 @@
     const OWNER = 'noelcoskusu';
     const REPOSITORY = 'mp3-calar';
     const BRANCH = 'main';
-    const tracks = [];
+    const tracks = []; const removedSongs = new Set(JSON.parse(localStorage.getItem('removedSongs') || '[]'));
     let current = -1;
     let currentUrl = '';
     let database = null;
@@ -119,7 +119,7 @@
 
     function addTrack(track) {
       const name = track.name || track.file?.name;
-      if (!name || tracks.some(item => item.name === name)) return false;
+      if (!name || tracks.some(item => item.name === name) || removedSongs.has(name)) return false;
 
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -142,7 +142,7 @@
 
     function removeTrack(entry) {
       const index = tracks.indexOf(entry);
-      if (index === -1) return;
+      if (index === -1) return; removedSongs.add(entry.name); localStorage.setItem('removedSongs', JSON.stringify([...removedSongs]));
       const wasCurrent = current === index;
       tracks.splice(index, 1);
       entry.item.remove();
