@@ -64,8 +64,30 @@
     const next = document.querySelector('#next');
     const status = document.querySelector('#status');
     const tracks = [];
+    const sharedTracks = [
+      {
+        name: 'Kavinsky - Nightcall [slowed+reverb] (there something inside you, its hard to explain).mp3',
+        url: 'Kavinsky%20-%20Nightcall%20%5Bslowed%2Breverb%5D%20(there%20something%20inside%20you%2C%20its%20hard%20to%20explain).mp3'
+      },
+      {
+        name: 'Dolu Kadehi Ters Tut - Madem (Official Audio) [Y3RXd7EasIU].mp3',
+        url: 'Dolu%20Kadehi%20Ters%20Tut%20-%20Madem%20(Official%20Audio)%20%5BY3RXd7EasIU%5D.mp3'
+      }
+    ];
     let current = -1;
     let currentUrl;
+
+    function addTrack(track) {
+      const index = tracks.length;
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = track.name || track.file.name;
+      button.addEventListener('click', () => selectTrack(index, true));
+      tracks.push({ ...track, button });
+      item.append(button);
+      playlist.append(item);
+    }
 
     function selectTrack(index, play = false) {
       if (!tracks.length) return;
@@ -73,13 +95,13 @@
       index = (index + tracks.length) % tracks.length;
       tracks[current]?.button.removeAttribute('aria-current');
       current = index;
-      const { file, button } = tracks[index];
+      const { file, url, name, button } = tracks[index];
       const oldUrl = currentUrl;
-      currentUrl = URL.createObjectURL(file);
+      currentUrl = url || URL.createObjectURL(file);
       audio.src = currentUrl;
-      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      if (oldUrl?.startsWith('blob:')) URL.revokeObjectURL(oldUrl);
 
-      trackName.textContent = file.name;
+      trackName.textContent = name || file.name;
       button.setAttribute('aria-current', 'true');
       previous.disabled = tracks.length < 2;
       next.disabled = tracks.length < 2;
@@ -104,15 +126,7 @@
           skipped++;
           continue;
         }
-        const index = tracks.length;
-        const item = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = file.name;
-        button.addEventListener('click', () => selectTrack(index, true));
-        tracks.push({ file, button });
-        item.append(button);
-        playlist.append(item);
+        addTrack({ name: file.name, file });
       }
       files.value = '';
       if (current === -1 && tracks.length) selectTrack(0);
@@ -126,6 +140,9 @@
     audio.addEventListener('error', () => {
       status.textContent = 'Bu dosya oynatılamadı.';
     });
+
+    sharedTracks.forEach(addTrack);
+    if (tracks.length) selectTrack(0);
   </script>
 </body>
 </html>
