@@ -285,8 +285,12 @@
         for (const entry of entries) {
           if (entry.type !== 'file' || !/\.mp3$/i.test(entry.name)) continue;
           const track = { name: entry.name, url: entry.download_url, source: 'github' };
-          await cacheRemoteSong(track);
           if (addTrack(track)) loaded++;
+          try {
+            await cacheRemoteSong(track);
+          } catch (error) {
+            console.warn('GitHub şarkısı önbelleğe alınamadı:', error);
+          }
         }
 
         if (entries.length < 100) break;
