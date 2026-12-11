@@ -506,10 +506,16 @@
           continue;
         }
         try {
-          const cloudUrl = await uploadCloudSong(file);
-          if (!database) { database = await openDatabase(); await requestPersistentStorage(); await requestPersistentStorage(); }
+          if (!database) { database = await openDatabase(); await requestPersistentStorage(); }
+          let track;
+          if (ownerMode) {
+            const cloudUrl = await uploadCloudSong(file);
+            track = { name: file.name, file, url: cloudUrl, source: 'cloud' };
+          } else {
+            track = { name: file.name, file, source: 'local' };
+          }
           await saveLocalSong(file);
-          if (addTrack({ name: file.name, file, url: cloudUrl, source: 'cloud' })) added++;
+          if (addTrack(track)) added++;
         } catch (error) {
           console.error(error);
           skipped++;
@@ -518,7 +524,7 @@
 
       if (current === -1 && tracks.length) selectTrack(0);
       status.textContent = added
-        ? added + ' MP3 kalıcı olarak kaydedildi' + (skipped ? '; ' + skipped + ' dosya atlandı.' : '.')
+        ? added + (ownerMode ? ' MP3 ortak buluta kaydedildi' : ' MP3 yalnızca bu tarayıcıya kaydedildi') + (skipped ? '; ' + skipped + ' dosya atlandı.' : '.')
         : (skipped ? 'Uygun MP3 bulunamadı veya dosyalar zaten listede.' : 'Dosya seçilmedi.');
     });
 
