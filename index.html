@@ -147,6 +147,9 @@
     const REPOSITORY = 'mp3-calar';
     const BRANCH = 'main'; const DATABASE_NAME = 'CepStudyosu'; const DATABASE_VERSION = 2;
     const HIDDEN_TRACKS_KEY = 'CepStudyosuHiddenTracks';
+    const SUPABASE_URL = 'https://tyommwvftaiocmgrstwe.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_8Gp33GiMOxNR3n5tvRfmQQ_dNUKh53N';
+    const SUPABASE_STATE_URL = SUPABASE_URL + '/rest/v1/playlist_state?id=eq.default&select=hidden_tracks,track_order';
     const tracks = [];
     let current = -1;
     let currentUrl = '';
@@ -168,6 +171,37 @@
 
     function remoteUrl(name) {
       return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPOSITORY + '/' + BRANCH + '/' + encodeURIComponent(name);
+    }
+
+    function supabaseHeaders(extra = {}) {
+      return { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, ...extra };
+    }
+
+    async function saveSharedPlaylistState() {
+      try {
+        await fetch(SUPABASE_STATE_URL, {
+          method: 'PATCH',
+          headers: supabaseHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
+          body: JSON.stringify({ hidden_tracks: [...getHiddenTracks()], updated_at: new Date().toISOString() })
+        });
+      } catch (error) {
+        console.warn('Ortak çalma listesi kaydedilemedi:', error);
+      }
+    }
+
+    async function loadSharedPlaylistState() {
+      try {
+        const response = await fetch(SUPABASE_STATE_URL, { headers: supabaseHeaders() });
+        if (!response.ok) return;
+        const rows = await response.json();
+        const remoteHidden = new Set(Array.isArray(rows[0]?.hidden_tracks) ? rows[0].hidden_tracks : []);
+        const localHidden = getHiddenTracks();
+        const merged = new Set([...remoteHidden, ...localHidden]);
+        saveHiddenTracks(merged);
+        if (merged.size !== remoteHidden.size) await saveSharedPlaylistState();
+      } catch (error) {
+        console.warn('Ortak çalma listesi yüklenemedi:', error);
+      }
     }
 
     function setNavigationState() {
@@ -296,6 +330,7 @@
       }
       setNavigationState();
       status.textContent = 'Şarkı gizlendi; sayfayı yenilediğinde de gizli kalacak.';
+      void saveSharedPlaylistState();
     }
 
     function selectTrack(index, play = false) {
@@ -394,6 +429,8 @@
     async function initialize() {
       const errors = [];
       status.textContent = 'Kayıtlı şarkılar yükleniyor...';
+
+      await loadSharedPlaylistState();
 
       try {
         database = await openDatabase(); await requestPersistentStorage();
