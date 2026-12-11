@@ -137,11 +137,29 @@
     const OWNER = 'noelcoskusu';
     const REPOSITORY = 'mp3-calar';
     const BRANCH = 'main'; const DATABASE_NAME = 'CepStudyosu'; const DATABASE_VERSION = 2;
+    const HIDDEN_TRACKS_KEY = 'CepStudyosuHiddenTracks';
     const tracks = [];
     let current = -1;
     let currentUrl = '';
     let database = null;
     let libraryReady = false;
+
+    function getHiddenTracks() {
+      try {
+        const value = JSON.parse(localStorage.getItem(HIDDEN_TRACKS_KEY) || '[]');
+        return new Set(Array.isArray(value) ? value : []);
+      } catch (error) {
+        return new Set();
+      }
+    }
+
+    function saveHiddenTracks(hidden) {
+      localStorage.setItem(HIDDEN_TRACKS_KEY, JSON.stringify([...hidden]));
+    }
+
+    function remoteUrl(name) {
+      return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPOSITORY + '/' + BRANCH + '/' + encodeURIComponent(name);
+    }
 
     function setNavigationState() {
       const disabled = tracks.length < 2;
@@ -208,6 +226,7 @@
     function addTrack(track) {
       const name = track.name || track.file?.name;
       if (!name) return false;
+      if (getHiddenTracks().has(name)) return false;
 
       const existing = tracks.find(item => item.name === name);
       if (existing) {
@@ -247,6 +266,9 @@
     function hideTrack(entry) {
       const index = tracks.indexOf(entry);
       if (index === -1) return;
+      const hidden = getHiddenTracks();
+      hidden.add(entry.name);
+      saveHiddenTracks(hidden);
       const wasCurrent = current === index;
       tracks.splice(index, 1);
       entry.item.remove();
@@ -264,7 +286,7 @@
         current--;
       }
       setNavigationState();
-      status.textContent = 'Şarkı yalnızca bu oturumda gizlendi; sayfayı yenilediğinde kayıtlı olarak geri gelir.';
+      status.textContent = 'Şarkı gizlendi; sayfayı yenilediğinde de gizli kalacak.';
     }
 
     function selectTrack(index, play = false) {
@@ -275,7 +297,9 @@
 
       const track = tracks[index];
       const oldUrl = currentUrl;
-      currentUrl = track.url || URL.createObjectURL(track.file);
+      currentUrl = track.source === 'github' || track.source === 'github-cache'
+        ? remoteUrl(track.name)
+        : (track.url || URL.createObjectURL(track.file));
       audio.src = currentUrl;
       if (oldUrl.startsWith('blob:')) URL.revokeObjectURL(oldUrl);
 
@@ -307,7 +331,7 @@
 
         for (const entry of entries) {
           if (entry.type !== 'file' || !/\.mp3$/i.test(entry.name)) continue;
-          const track = { name: entry.name, url: entry.download_url, source: 'github' };
+          const track = { name: entry.name, url: remoteUrl(entry.name), source: 'github' };
           if (addTrack(track)) loaded++;
           try {
             await cacheRemoteSong(track);
