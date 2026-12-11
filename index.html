@@ -59,6 +59,29 @@
     footer { margin-top: 18px; text-align: center; color: #6f879d; font-size: .78rem; }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: auto; } .hero { grid-row: auto; min-height: 290px; } } @media (max-width: 650px) { .hero { grid-template-columns: 1fr; padding: 28px 22px; } .hero-art { min-height: 160px; } .now-playing { grid-template-columns: 1fr auto; } }
     @media (max-width: 480px) { body { padding: 16px 12px; } .topbar { align-items: flex-start; } .sync-badge { font-size: .72rem; } .toolbar { flex-direction: column; } #refresh { width: 100%; } .controls button { flex: 1 1 auto; } }
+  
+    /* Derin Müzik İstasyonu: başlık, oynatıcı ve kitaplığı tek geniş alanda birleştir */
+    main {
+      grid-template-columns: minmax(280px, .8fr) minmax(420px, 1.2fr);
+      grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+      min-height: calc(100vh - 130px);
+      padding: clamp(24px, 4vw, 48px);
+      border: 1px solid #6b86a433;
+      border-radius: 28px;
+      background: linear-gradient(145deg, #12253be8, #0b1729e8);
+      box-shadow: 0 24px 70px #00000035;
+    }
+    main > .hero { display: contents; }
+    main > .hero .hero-copy { grid-column: 1; grid-row: 1 / span 2; align-self: center; }
+    main > .hero .hero-art { display: none; }
+    main > .panel { min-height: 0; overflow: hidden; }
+    main > .panel:nth-of-type(2) { grid-column: 2; grid-row: 1; }
+    main > .panel:nth-of-type(3) { grid-column: 2; grid-row: 2; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; grid-template-rows: auto; min-height: auto; padding: 22px; }
+      main > .hero .hero-copy { grid-column: auto; grid-row: auto; }
+      main > .panel:nth-of-type(2), main > .panel:nth-of-type(3) { grid-column: auto; grid-row: auto; }
+    }
   </style>
 </head>
 
