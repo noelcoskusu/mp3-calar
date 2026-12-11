@@ -150,6 +150,7 @@
     const SUPABASE_URL = 'https://tyommwvftaiocmgrstwe.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_8Gp33GiMOxNR3n5tvRfmQQ_dNUKh53N';
     const SUPABASE_STATE_URL = SUPABASE_URL + '/rest/v1/playlist_state?id=eq.default&select=hidden_tracks,track_order';
+    const SUPABASE_STORAGE_URL = SUPABASE_URL + '/storage/v1/object';
     const tracks = [];
     let current = -1;
     let currentUrl = '';
@@ -202,6 +203,41 @@
       } catch (error) {
         console.warn('Ortak çalma listesi yüklenemedi:', error);
       }
+    }
+
+    function publicMusicUrl(name) {
+      return SUPABASE_STORAGE_URL + '/public/music/' + encodeURIComponent(name);
+    }
+
+    async function loadCloudSongs() {
+      try {
+        const response = await fetch(SUPABASE_STORAGE_URL + '/list/music', {
+          method: 'POST',
+          headers: supabaseHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ prefix: '', limit: 100, offset: 0, sortBy: { column: 'name', order: 'asc' } })
+        });
+        if (!response.ok) return 0;
+        const entries = await response.json();
+        let added = 0;
+        for (const entry of entries) {
+          if (!entry.name || !/\.mp3$/i.test(entry.name)) continue;
+          if (addTrack({ name: entry.name, url: publicMusicUrl(entry.name), source: 'cloud' })) added++;
+        }
+        return added;
+      } catch (error) {
+        console.warn('Bulut müzikleri yüklenemedi:', error);
+        return 0;
+      }
+    }
+
+    async function uploadCloudSong(file) {
+      const response = await fetch(SUPABASE_STORAGE_URL + '/music/' + encodeURIComponent(file.name), {
+        method: 'POST',
+        headers: supabaseHeaders({ 'Content-Type': file.type || 'audio/mpeg', 'x-upsert': 'true' }),
+        body: file
+      });
+      if (!response.ok) throw new Error('Bulut yükleme hatası: ' + response.status);
+      return publicMusicUrl(file.name);
     }
 
     function setNavigationState() {
@@ -406,9 +442,10 @@
           continue;
         }
         try {
+          const cloudUrl = await uploadCloudSong(file);
           if (!database) { database = await openDatabase(); await requestPersistentStorage(); await requestPersistentStorage(); }
           await saveLocalSong(file);
-          if (addTrack({ name: file.name, file, source: 'local' })) added++;
+          if (addTrack({ name: file.name, file, url: cloudUrl, source: 'cloud' })) added++;
         } catch (error) {
           console.error(error);
           skipped++;
@@ -445,6 +482,7 @@
       status.textContent = tracks.length ? tracks.length + ' kayıtlı şarkı yüklendi; GitHub kontrol ediliyor...' : 'GitHub şarkıları yükleniyor...';
 
       try {
+        await loadCloudSongs();
         const added = await loadGitHubSongs();
         if (current === -1 && tracks.length) selectTrack(0);
         status.textContent = tracks.length + ' şarkı yüklendi.' + (added ? ' Yeni şarkılar eklendi.' : '');
