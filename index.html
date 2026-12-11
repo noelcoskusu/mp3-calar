@@ -14,6 +14,8 @@
     .brand-mark { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(135deg, #6ee7f9, #5b7cfa); color: #07111f; box-shadow: 0 8px 24px #51d9f055; }
     .brand small { display: block; color: #91a8bf; font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
     .sync-badge { padding: 8px 12px; border: 1px solid #5d789755; border-radius: 999px; color: #b8cee2; background: #10233ccc; font-size: .8rem; }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    #owner-mode { padding: 8px 12px; font-size: .8rem; }
     main { flex: 1; display: grid; gap: 18px; grid-template-columns: minmax(0, 1.25fr) minmax(320px, .75fr); grid-template-rows: minmax(0, 1fr) auto; align-items: stretch; }
     .hero, .panel { border: 1px solid #6b86a433; background: linear-gradient(145deg, #12253be8, #0b1729e8); box-shadow: 0 24px 70px #00000035; }
     .hero { min-height: 0; grid-row: 1 / span 2; display: grid; grid-template-columns: 1.2fr .8fr; align-items: center; gap: 22px; padding: clamp(24px, 6vw, 54px); border-radius: 28px; overflow: hidden; position: relative; }
@@ -98,7 +100,7 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand"><div class="brand-mark">♪</div><div><small>Cep Stüdyosu</small>MP3 Çalar</div></div>
-      <span class="sync-badge">Yerel + GitHub kitaplığı</span>
+      <div class="topbar-actions"><span class="sync-badge">Yerel + GitHub kitaplığı</span><button id="owner-mode" type="button" aria-pressed="false">Sahip modu: kapalı</button></div>
     </header>
     <main>
       <section class="hero">
@@ -142,11 +144,15 @@
     const search = document.querySelector('#search');
     const libraryCount = document.querySelector('#library-count');
     const status = document.querySelector('#status');
+    const ownerModeButton = document.querySelector('#owner-mode');
 
     const OWNER = 'noelcoskusu';
     const REPOSITORY = 'mp3-calar';
     const BRANCH = 'main'; const DATABASE_NAME = 'CepStudyosu'; const DATABASE_VERSION = 2;
     const HIDDEN_TRACKS_KEY = 'CepStudyosuHiddenTracks';
+    const OWNER_MODE_KEY = 'CepStudyosuOwnerMode';
+    const OWNER_PASSWORD_SALT = 'bd5dd815d13432487f51f4eac69acd89';
+    const OWNER_PASSWORD_HASH = '3ca21c65ceaa47137100271d4ebc3306b5020a72bcba61b0f97581b3c4c40c95';
     const SUPABASE_URL = 'https://tyommwvftaiocmgrstwe.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_8Gp33GiMOxNR3n5tvRfmQQ_dNUKh53N';
     const SUPABASE_STATE_URL = SUPABASE_URL + '/rest/v1/playlist_state?id=eq.default&select=hidden_tracks,track_order';
@@ -156,6 +162,41 @@
     let currentUrl = '';
     let database = null;
     let libraryReady = false;
+    let sharedHiddenTracks = new Set();
+    let ownerMode = localStorage.getItem(OWNER_MODE_KEY) === 'true';
+
+    function updateOwnerModeUI() {
+      ownerModeButton.textContent = ownerMode ? 'Sahip modu: açık' : 'Sahip modu: kapalı';
+      ownerModeButton.setAttribute('aria-pressed', String(ownerMode));
+    }
+
+    async function hashOwnerPassword(password) {
+      const data = new TextEncoder().encode(password + OWNER_PASSWORD_SALT);
+      const digest = await crypto.subtle.digest('SHA-256', data);
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function toggleOwnerMode() {
+      if (ownerMode) {
+        ownerMode = false;
+        localStorage.removeItem(OWNER_MODE_KEY);
+        updateOwnerModeUI();
+        status.textContent = 'Sahip modu kapatıldı; gizlemeler yalnızca bu tarayıcıda tutulacak.';
+        return;
+      }
+      const password = window.prompt('Sahip modu şifresini gir:');
+      if (!password) return;
+      if (await hashOwnerPassword(password) !== OWNER_PASSWORD_HASH) {
+        window.alert('Şifre hatalı.');
+        return;
+      }
+      ownerMode = true;
+      localStorage.setItem(OWNER_MODE_KEY, 'true');
+      updateOwnerModeUI();
+      status.textContent = 'Sahip modu açık; bundan sonra gizlediklerin tüm cihazlarda uygulanır.';
+    }
+
+    updateOwnerModeUI();
 
     function getHiddenTracks() {
       try {
@@ -170,6 +211,10 @@
       localStorage.setItem(HIDDEN_TRACKS_KEY, JSON.stringify([...hidden]));
     }
 
+    function isHiddenTrack(name) {
+      return getHiddenTracks().has(name) || sharedHiddenTracks.has(name);
+    }
+
     function remoteUrl(name) {
       return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPOSITORY + '/' + BRANCH + '/' + encodeURIComponent(name);
     }
@@ -179,11 +224,12 @@
     }
 
     async function saveSharedPlaylistState() {
+      if (!ownerMode) return;
       try {
         await fetch(SUPABASE_STATE_URL, {
           method: 'PATCH',
           headers: supabaseHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
-          body: JSON.stringify({ hidden_tracks: [...getHiddenTracks()], updated_at: new Date().toISOString() })
+          body: JSON.stringify({ hidden_tracks: [...sharedHiddenTracks], updated_at: new Date().toISOString() })
         });
       } catch (error) {
         console.warn('Ortak çalma listesi kaydedilemedi:', error);
@@ -196,10 +242,9 @@
         if (!response.ok) return;
         const rows = await response.json();
         const remoteHidden = new Set(Array.isArray(rows[0]?.hidden_tracks) ? rows[0].hidden_tracks : []);
+        sharedHiddenTracks = remoteHidden;
         const localHidden = getHiddenTracks();
-        const merged = new Set([...remoteHidden, ...localHidden]);
-        saveHiddenTracks(merged);
-        if (merged.size !== remoteHidden.size) await saveSharedPlaylistState();
+        saveHiddenTracks(new Set([...localHidden, ...remoteHidden]));
       } catch (error) {
         console.warn('Ortak çalma listesi yüklenemedi:', error);
       }
@@ -305,7 +350,7 @@
     function addTrack(track) {
       const name = track.name || track.file?.name;
       if (!name) return false;
-      if (getHiddenTracks().has(name)) return false;
+      if (isHiddenTrack(name)) return false;
 
       const existing = tracks.find(item => item.name === name);
       if (existing) {
@@ -348,6 +393,9 @@
       const hidden = getHiddenTracks();
       hidden.add(entry.name);
       saveHiddenTracks(hidden);
+      if (ownerMode) {
+        sharedHiddenTracks.add(entry.name);
+      }
       const wasCurrent = current === index;
       tracks.splice(index, 1);
       entry.item.remove();
@@ -365,7 +413,9 @@
         current--;
       }
       setNavigationState();
-      status.textContent = 'Şarkı gizlendi; sayfayı yenilediğinde de gizli kalacak.';
+      status.textContent = ownerMode
+        ? 'Şarkı ortak listeden gizlendi; tüm cihazlarda uygulanacak.'
+        : 'Şarkı yalnızca bu tarayıcıda gizlendi.';
       void saveSharedPlaylistState();
     }
 
@@ -427,6 +477,7 @@
     }
 
     document.querySelector('#add').addEventListener('click', () => fileInput.click());
+    ownerModeButton.addEventListener('click', toggleOwnerMode);
     refresh.addEventListener('click', () => window.location.reload());
     search.addEventListener('input', filterTracks);
 
