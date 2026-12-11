@@ -398,9 +398,7 @@
       try {
         database = await openDatabase(); await requestPersistentStorage();
         const localSongs = await getAll('songs');
-        const cachedRemoteSongs = await getAll('remoteSongs');
         localSongs.forEach(song => addTrack({ ...song, source: 'local' }));
-        cachedRemoteSongs.forEach(song => addTrack({ ...song, source: 'github-cache' }));
       } catch (error) {
         console.error(error);
         errors.push('Kayıtlı şarkılar yüklenemedi.');
