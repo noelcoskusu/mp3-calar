@@ -196,6 +196,19 @@
       status.textContent = 'Sahip modu açık; bundan sonra gizlediklerin tüm cihazlarda uygulanır.';
     }
 
+    async function requestOwnerModeOnStart() {
+      if (ownerMode) return;
+      const password = window.prompt('Sahip modu şifresini gir:');
+      if (!password) return;
+      if (await hashOwnerPassword(password) !== OWNER_PASSWORD_HASH) {
+        window.alert('Şifre hatalı. Site sahip modu kapalı olarak açılacak.');
+        return;
+      }
+      ownerMode = true;
+      localStorage.setItem(OWNER_MODE_KEY, 'true');
+      updateOwnerModeUI();
+    }
+
     updateOwnerModeUI();
 
     function getHiddenTracks() {
@@ -518,6 +531,7 @@
       const errors = [];
       status.textContent = 'Kayıtlı şarkılar yükleniyor...';
 
+      await requestOwnerModeOnStart();
       await loadSharedPlaylistState();
 
       try {
