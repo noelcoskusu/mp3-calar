@@ -82,6 +82,15 @@
       main > .hero .hero-copy { grid-column: auto; grid-row: auto; }
       main > .panel:nth-of-type(2), main > .panel:nth-of-type(3) { grid-column: auto; grid-row: auto; }
     }
+
+    /* Kitaplık, oynatıcı panelindeki boşluğu dolduracak şekilde yukarı uzasın */
+    main { grid-template-rows: auto max-content minmax(0, 1fr); }
+    main > .panel:nth-of-type(2) { align-self: start; height: max-content; }
+    main > .panel:nth-of-type(3) { align-self: stretch; }
+    @media (max-width: 900px) {
+      main { grid-template-rows: auto auto auto; }
+      main > .panel:nth-of-type(2) { height: auto; }
+    }
   </style>
 </head>
 
