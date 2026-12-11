@@ -141,12 +141,12 @@
     const refresh = document.querySelector('#refresh');
     const search = document.querySelector('#search');
     const libraryCount = document.querySelector('#library-count');
-    const OWNER_MODE_KEY = 'CepStudyosuOwnerMode';    const OWNER_PASSWORD_SALT = 'bd5dd815d13432487f51f4eac69acd89';    const OWNER_PASSWORD_HASH = '3ca21c65ceaa47137100271d4ebc3306b5020a72bcba61b0f97581b3c4c40c95';
+    const status = document.querySelector('#status');
 
     const OWNER = 'noelcoskusu';
     const REPOSITORY = 'mp3-calar';
     const BRANCH = 'main'; const DATABASE_NAME = 'CepStudyosu'; const DATABASE_VERSION = 2;
-    const HIDDEN_TRACKS_KEY = 'CepStudyosuHiddenTracks';    const HIDDEN_TRACKS_KEY = 'CepStudyosuHiddenTracks';    const OWNER_MODE_KEY = 'CepStudyosuOwnerMode';
+    const HIDDEN_TRACKS_KEY = 'CepStudyosuHiddenTracks';
     const SUPABASE_URL = 'https://tyommwvftaiocmgrstwe.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_8Gp33GiMOxNR3n5tvRfmQQ_dNUKh53N';
     const SUPABASE_STATE_URL = SUPABASE_URL + '/rest/v1/playlist_state?id=eq.default&select=hidden_tracks,track_order';
@@ -155,7 +155,7 @@
     let current = -1;
     let currentUrl = '';
     let database = null;
-    const status = document.querySelector('#status');    const ownerModeButton = document.querySelector('#owner-mode');
+    let libraryReady = false;
 
     function getHiddenTracks() {
       try {
@@ -170,7 +170,7 @@
       localStorage.setItem(HIDDEN_TRACKS_KEY, JSON.stringify([...hidden]));
     }
 
-    let libraryReady = false;    let sharedHiddenTracks = new Set();    let ownerMode = localStorage.getItem(OWNER_MODE_KEY) === 'true';    function updateOwnerModeUI() {      ownerModeButton.textContent = ownerMode ? 'Sahip modu: açık' : 'Sahip modu: kapalı';      ownerModeButton.setAttribute('aria-pressed', String(ownerMode));    }    async function hashOwnerPassword(password) {      const data = new TextEncoder().encode(password + OWNER_PASSWORD_SALT);      const digest = await crypto.subtle.digest('SHA-256', data);      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');    }    async function toggleOwnerMode() {      if (ownerMode) {        ownerMode = false;        localStorage.removeItem(OWNER_MODE_KEY);        updateOwnerModeUI();        status.textContent = 'Sahip modu kapatıldı; gizlemeler yalnızca bu tarayıcıda tutulacak.';        return;      }      const password = window.prompt('Sahip modu şifresini gir:');      if (!password) return;      if (await hashOwnerPassword(password) !== OWNER_PASSWORD_HASH) {        window.alert('Şifre hatalı.');        return;      }      ownerMode = true;      localStorage.setItem(OWNER_MODE_KEY, 'true');      updateOwnerModeUI();      status.textContent = 'Sahip modu açık; bundan sonra gizlediklerin tüm cihazlarda uygulanır.';    }    updateOwnerModeUI();
+    function remoteUrl(name) {
       return 'https://raw.githubusercontent.com/' + OWNER + '/' + REPOSITORY + '/' + BRANCH + '/' + encodeURIComponent(name);
     }
 
@@ -178,12 +178,12 @@
       return { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, ...extra };
     }
 
-    function isHiddenTrack(name) {      return getHiddenTracks().has(name) || sharedHiddenTracks.has(name);    }    function remoteUrl(name) {
+    async function saveSharedPlaylistState() {
       try {
         await fetch(SUPABASE_STATE_URL, {
           method: 'PATCH',
           headers: supabaseHeaders({ 'Content-Type': 'application/json', Prefer: 'return=minimal' }),
-          async function saveSharedPlaylistState() {      if (!ownerMode) return;
+          body: JSON.stringify({ hidden_tracks: [...getHiddenTracks()], updated_at: new Date().toISOString() })
         });
       } catch (error) {
         console.warn('Ortak çalma listesi kaydedilemedi:', error);
@@ -305,7 +305,7 @@
     function addTrack(track) {
       const name = track.name || track.file?.name;
       if (!name) return false;
-      sharedHiddenTracks = remoteHidden;
+      if (getHiddenTracks().has(name)) return false;
 
       const existing = tracks.find(item => item.name === name);
       if (existing) {
@@ -426,7 +426,7 @@
       return loaded;
     }
 
-    status.textContent = ownerMode        ? 'Şarkı ortak listeden gizlendi; tüm cihazlarda uygulanacak.'        : 'Şarkı yalnızca bu tarayıcıda gizlendi.';
+    document.querySelector('#add').addEventListener('click', () => fileInput.click());
     refresh.addEventListener('click', () => window.location.reload());
     search.addEventListener('input', filterTracks);
 
